@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -10,6 +11,7 @@ import pytest
 from netsuite_shopify_sync.config import load_config
 from netsuite_shopify_sync.netsuite import netsuite_client
 from netsuite_shopify_sync.shopify import shopify_client
+from netsuite_shopify_sync.sync import Clients
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -216,3 +218,12 @@ def shop(config, fake_shopify):
     return shopify_client(
         config, transport=httpx.MockTransport(fake_shopify.handler), sleep=no_sleep
     )
+
+
+@pytest.fixture
+def clients(config, ns, shop):
+    return Clients(config=config, netsuite=ns, shopify=shop)
+
+
+def fixed_clock(moment: str = "2026-12-01T06:00:00+00:00"):
+    return lambda: datetime.fromisoformat(moment)
