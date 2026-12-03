@@ -13,6 +13,13 @@ REQUIRED = (
     "SHOPIFY_ACCESS_TOKEN",
     "SHOPIFY_LOCATION_ID",
 )
+# Interpolated into SuiteQL or request bodies, so they must be plain numbers.
+NUMERIC = (
+    "NETSUITE_SHIPPING_ITEM_ID",
+    "NETSUITE_SUBSIDIARY_ID",
+    "NETSUITE_LOCATION_ID",
+    "SHOPIFY_LOCATION_ID",
+)
 
 
 class ConfigError(Exception):
@@ -60,6 +67,9 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
     missing = [name for name in REQUIRED if not get(name)]
     if missing:
         raise ConfigError("missing required environment variables: " + ", ".join(missing))
+    not_numeric = [name for name in NUMERIC if get(name) and not get(name).isdigit()]
+    if not_numeric:
+        raise ConfigError("must be numeric internal ids: " + ", ".join(not_numeric))
 
     return Config(
         **{name.lower(): get(name) for name in REQUIRED},

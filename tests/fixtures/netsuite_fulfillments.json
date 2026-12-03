@@ -1,0 +1,33 @@
+{
+  "links": [],
+  "count": 3,
+  "hasMore": false,
+  "offset": 0,
+  "totalResults": 3,
+  "items": [
+    {
+      "links": [],
+      "fulfillment_id": "8801",
+      "so_external_id": "shopify-order-5550001",
+      "ship_method": "UPS Ground",
+      "sku": "HG-MUG-01",
+      "quantity": "2"
+    },
+    {
+      "links": [],
+      "fulfillment_id": "8801",
+      "so_external_id": "shopify-order-5550001",
+      "ship_method": "UPS Ground",
+      "sku": "HG-TOTE-02",
+      "quantity": "1"
+    },
+    {
+      "links": [],
+      "fulfillment_id": "8802",
+      "so_external_id": "shopify-order-5550002",
+      "ship_method": "USPS Priority Mail",
+      "sku": "HG-CANDLE-03",
+      "quantity": "1"
+    }
+  ]
+}

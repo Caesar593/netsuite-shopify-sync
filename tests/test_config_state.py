@@ -39,6 +39,11 @@ def test_config_derives_sandbox_realm_and_host():
     assert config.sync_state_path == "./state.json"
 
 
+def test_config_rejects_non_numeric_ids():
+    with pytest.raises(ConfigError, match="NETSUITE_LOCATION_ID"):
+        load_config({**ENV, "NETSUITE_LOCATION_ID": "1 OR 1=1"})
+
+
 def test_state_missing_file_is_empty(tmp_path):
     assert load_state(tmp_path / "state.json") == {"orders": {}, "fulfillments": {}, "cursors": {}}
 

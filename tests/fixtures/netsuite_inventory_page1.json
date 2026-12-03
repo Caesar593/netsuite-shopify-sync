@@ -1,0 +1,16 @@
+{
+  "links": [
+    {
+      "rel": "next",
+      "href": "https://1234567-sb1.suitetalk.api.netsuite.com/services/rest/query/v1/suiteql?limit=1000&offset=1000"
+    }
+  ],
+  "count": 2,
+  "hasMore": true,
+  "offset": 0,
+  "totalResults": 4,
+  "items": [
+    {"links": [], "sku": "HG-MUG-01", "available": "42"},
+    {"links": [], "sku": "HG-TOTE-02", "available": "15"}
+  ]
+}

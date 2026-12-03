@@ -1,0 +1,12 @@
+{
+  "links": [],
+  "count": 3,
+  "hasMore": false,
+  "offset": 0,
+  "totalResults": 3,
+  "items": [
+    {"links": [], "id": "501", "itemid": "HG-MUG-01"},
+    {"links": [], "id": "502", "itemid": "HG-TOTE-02"},
+    {"links": [], "id": "503", "itemid": "HG-CANDLE-03"}
+  ]
+}

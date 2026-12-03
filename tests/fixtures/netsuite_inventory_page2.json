@@ -1,0 +1,11 @@
+{
+  "links": [],
+  "count": 2,
+  "hasMore": false,
+  "offset": 1000,
+  "totalResults": 4,
+  "items": [
+    {"links": [], "sku": "HG-CANDLE-03", "available": "0"},
+    {"links": [], "sku": "HG-WHOLESALE-KIT", "available": "8"}
+  ]
+}
