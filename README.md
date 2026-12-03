@@ -224,38 +224,6 @@ each, the tote at 21.60, plus 6.95 shipping, for 60.95 before tax. Shopify's 64.
 3.24 tax that NetSuite will calculate on its own. In dry-run mode `created` means "would
 create".
 
-## Unverified against a live account
-
-The NetSuite side was written from Oracle's REST and SuiteQL documentation and checked against
-recorded-style fixtures, not against a live sandbox. Run it in a sandbox with `--dry-run`, then
-with a handful of real orders, before pointing it at production. Specifically check:
-
-- **Sales order fields**: `entity` referenced as `{"externalId": ...}`, `tranDate`,
-  `otherRefNum`, `memo`, `subsidiary`, `location`, and line fields `item`, `quantity`,
-  `rate`, `price: {"id": "-1"}` (custom price level, so NetSuite keeps our rate instead of the
-  item's base price).
-- **Ship-to address**: sent as a `shippingAddress` subrecord with `addressee`, `addr1`,
-  `addr2`, `city`, `state`, `zip` and `country: {"id": "US"}`. The field names and the
-  country format are the most likely things to need adjusting.
-- **Customer upsert**: `PUT customer/eid:<id>` with `isPerson`, `firstName`, `lastName` (or
-  `companyName` when there is no name), `email`, `phone`, `subsidiary`. Your account may have
-  required custom fields or a customer form that rejects this.
-- **Item lookup**: `SELECT id FROM item WHERE itemid = '<sku>'`. This assumes SKU equals
-  NetSuite's item name/number. Matrix child items and accounts that keep SKU in a custom field
-  or UPC will need a different query.
-- **Inventory query**: sums `quantityavailable` from `inventoryBalance`, which depends on
-  Multi-Location Inventory. Without MLI the right source may be the item record itself.
-- **Fulfillment query**: `transaction.type = 'ItemShip'`, `status = 'C'` (shipped), the link
-  to the sales order through `transactionline.createdfrom`, `mainline = 'F'`, `iscogs = 'F'`,
-  `ABS(quantity)`, excluding the shipping item, and `BUILTIN.DF(shipmethod)` for the carrier.
-- **Tracking numbers**: read from `trackingnumbermap` joined to `trackingnumber`. Only the first
-  tracking number is sent to Shopify, and a number added to the fulfillment after it was
-  synced is not sent at all.
-- **Role permissions**: the list above is the minimum I expect; SuiteQL in particular can fail
-  with a permissions error that names a record you did not think it touched.
-- **Shopify token**: the tool expects a long-lived Admin API access token. If your app setup
-  only issues short-lived tokens, you will need to add a token refresh.
-
 ## When to graduate to Celigo
 
 This tool is the right call when you have one Shopify store, one warehouse location, tens to a
