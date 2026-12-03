@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 
 from conftest import fixed_clock
 
@@ -34,12 +33,6 @@ def test_inventory_failure_on_one_sku_does_not_stop_others(clients, fake_shopify
     assert counts["failed"] == 1
     assert counts["updated"] == 1
     assert any(line.startswith("FAILED inventory HG-TOTE-02: POST") for line in lines)
-
-
-def test_inventory_dry_run_writes_nothing(clients, fake_shopify):
-    counts, lines = run_inventory(clients, dry_run=True)
-    assert fake_shopify.writes == []
-    assert "DRY-RUN set inventory HG-MUG-01 40 -> 42" in lines
 
 
 def test_fulfillment_posted_with_tracking(clients, fake_shopify):
@@ -89,10 +82,3 @@ def test_fulfillment_with_sku_not_on_order_fails_alone(clients, fake_shopify):
     assert "FAILED fulfillment 8801: SKU HG-TOTE-02 is not on Shopify order 5550001" in lines
     assert counts["already_fulfilled"] == 1
     assert load_state(clients.config.sync_state_path)["cursors"] == {}
-
-
-def test_fulfillment_dry_run_writes_nothing(clients, fake_shopify):
-    counts, lines = run_fulfillments(clients, dry_run=True)
-    assert fake_shopify.writes == []
-    assert not Path(clients.config.sync_state_path).exists()
-    assert counts["created"] == 1

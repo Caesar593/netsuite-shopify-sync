@@ -107,15 +107,3 @@ def test_rerun_without_state_file_checks_netsuite_external_id(clients, fake_nets
     assert len(fake_netsuite.writes) == writes_after_first
     assert "skip order shopify-order-5550001 (#1001): already in NetSuite" in lines
     assert set(load_state(clients.config.sync_state_path)["orders"]) == {"5550001", "5550002"}
-
-
-def test_dry_run_writes_nothing(clients, fake_netsuite, fake_shopify):
-    counts, lines = run(clients, dry_run=True)
-    assert fake_netsuite.writes == []
-    assert fake_shopify.writes == []
-    assert not Path(clients.config.sync_state_path).exists()
-    assert counts["created"] == 2
-    assert (
-        "DRY-RUN create salesorder shopify-order-5550001 (#1001) "
-        "customer shopify-customer-7770001 lines=2 total=60.95"
-    ) in lines

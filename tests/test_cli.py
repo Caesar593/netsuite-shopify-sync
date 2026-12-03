@@ -1,6 +1,9 @@
+from pathlib import Path
+
 import httpx
 import pytest
 from conftest import ENV
+from dry_run_example import dry_run_lines
 
 from netsuite_shopify_sync.cli import main, run
 from netsuite_shopify_sync.config import REQUIRED
@@ -49,6 +52,20 @@ def test_clean_run_exits_0(clients, fake_shopify):
     del fake_shopify.order_pages[1][1]
     code, _ = run_command(clients, "all")
     assert code == 0
+
+
+def test_dry_run_all_writes_nothing(clients, fake_netsuite, fake_shopify):
+    code, lines = run_command(clients, "all", dry_run=True)
+    assert fake_netsuite.writes == []
+    assert fake_shopify.writes == []
+    assert not Path(clients.config.sync_state_path).exists()
+    assert sum(line.startswith("DRY-RUN create") for line in lines) == 3
+
+
+def test_readme_worked_example_matches_real_output():
+    readme = (Path(__file__).parent.parent / "README.md").read_text()
+    example = readme.split("## Worked example", 1)[1].split("```text\n", 1)[1].split("```", 1)[0]
+    assert example.splitlines() == dry_run_lines()
 
 
 def test_failed_read_stops_step_not_run(clients, fake_shopify, fake_netsuite):
