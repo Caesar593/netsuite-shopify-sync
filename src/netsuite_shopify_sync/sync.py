@@ -4,14 +4,14 @@ import hashlib
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 import httpx
 
 from .config import Config
 from .http import ApiError
-from .netsuite import NetSuiteClient
+from .netsuite import Fulfillment, NetSuiteClient
 from .shopify import ShopifyClient
 from .state import save_state
 
@@ -191,6 +191,7 @@ def sync_order(order: dict, clients: Clients, state: dict, dry_run: bool, log: L
     """Sync one order. Returns the counter key for what happened."""
     order_id, name = str(order["id"]), order["name"]
     so_eid = f"shopify-order-{order_id}"
+    entry = {"netsuite_externalId": so_eid, "synced_at": iso(now())}
 
     if reason := skip_reason(order):
         log(f"skip order {so_eid} ({name}): {reason}")
@@ -200,13 +201,7 @@ def sync_order(order: dict, clients: Clients, state: dict, dry_run: bool, log: L
     if clients.netsuite.salesorder_exists(so_eid):
         log(f"skip order {so_eid} ({name}): already in NetSuite")
         if not dry_run:
-            record(
-                clients,
-                state,
-                "orders",
-                order_id,
-                {"netsuite_externalId": so_eid, "synced_at": iso(now())},
-            )
+            record(clients, state, "orders", order_id, entry)
         return "already_synced"
 
     customer_eid = customer_external_id(order)
@@ -223,9 +218,7 @@ def sync_order(order: dict, clients: Clients, state: dict, dry_run: bool, log: L
     clients.netsuite.upsert_customer(customer_eid, customer_body(order, clients.config))
     log(f"upsert customer {customer_eid}")
     internal_id = clients.netsuite.create_salesorder(body)
-    record(
-        clients, state, "orders", order_id, {"netsuite_externalId": so_eid, "synced_at": iso(now())}
-    )
+    record(clients, state, "orders", order_id, entry)
     log(f"create {action} id={internal_id}")
     return "created"
 
@@ -252,4 +245,148 @@ def sync_orders(
         state["cursors"]["orders_updated_at_min"] = iso(started)
         save_state(clients.config.sync_state_path, state)
     log(summary("orders", counts, ("created", "already_synced", "skipped", "failed"), dry_run))
+    return counts
+
+
+# --- inventory ------------------------------------------------------------
+
+
+def sync_inventory(clients: Clients, dry_run: bool, log: Log = print) -> Counter:
+    """Push NetSuite available quantities to the Shopify location. No state, no cursor."""
+    available = clients.netsuite.inventory_by_sku(clients.config.netsuite_location_id)
+    item_ids = clients.shopify.inventory_item_ids_by_sku()
+    counts: Counter = Counter()
+
+    for sku in sorted(set(available) - set(item_ids)):
+        log(f"skip inventory {sku}: not in Shopify")
+        counts["unmatched"] += 1
+
+    matched = {sku: item_ids[sku] for sku in available if sku in item_ids}
+    current = clients.shopify.available_by_inventory_item(sorted(matched.values()))
+    for sku, inventory_item_id in sorted(matched.items()):
+        before, after = current.get(inventory_item_id), available[sku]
+        if before == after:
+            counts["unchanged"] += 1
+            continue
+        if dry_run:
+            log(f"DRY-RUN set inventory {sku} {before} -> {after}")
+            counts["updated"] += 1
+            continue
+        try:
+            clients.shopify.set_available(inventory_item_id, after)
+        except ITEM_ERRORS as exc:
+            log(f"FAILED inventory {sku}: {exc}")
+            counts["failed"] += 1
+            continue
+        log(f"set inventory {sku} {before} -> {after}")
+        counts["updated"] += 1
+
+    log(summary("inventory", counts, ("updated", "unchanged", "unmatched", "failed"), dry_run))
+    return counts
+
+
+# --- fulfillments ---------------------------------------------------------
+
+
+def fulfillment_payload(fulfillment: Fulfillment, shopify: ShopifyClient) -> dict | None:
+    """Map NetSuite fulfillment lines onto open Shopify fulfillment order lines.
+
+    Returns None when Shopify has nothing left open to fulfill for these lines.
+    """
+    order = shopify.get_order(fulfillment.shopify_order_id)
+    line_ids_by_sku: dict[str, set[int]] = {}
+    for line in order["line_items"]:
+        if line.get("sku"):
+            line_ids_by_sku.setdefault(line["sku"], set()).add(line["id"])
+
+    open_lines = [
+        (fo["id"], line)
+        for fo in shopify.fulfillment_orders(fulfillment.shopify_order_id)
+        if fo["status"] in ("open", "in_progress")
+        and fo["assigned_location_id"] == shopify.location_id
+        for line in fo["line_items"]
+    ]
+    left = {line["id"]: line["fulfillable_quantity"] for _, line in open_lines}
+    groups: dict[int, list[dict]] = {}
+    for sku, quantity in fulfillment.lines:
+        line_ids = line_ids_by_sku.get(sku)
+        if not line_ids:
+            raise SyncError(f"SKU {sku} is not on Shopify order {fulfillment.shopify_order_id}")
+        for fo_id, line in open_lines:
+            take = min(quantity, left[line["id"]])
+            if line["line_item_id"] not in line_ids or take <= 0:
+                continue
+            groups.setdefault(fo_id, []).append({"id": line["id"], "quantity": take})
+            left[line["id"]] -= take
+            quantity -= take
+
+    if not groups:
+        return None
+    payload = {
+        "line_items_by_fulfillment_order": [
+            {"fulfillment_order_id": fo_id, "fulfillment_order_line_items": lines}
+            for fo_id, lines in groups.items()
+        ],
+        "notify_customer": True,
+    }
+    if fulfillment.tracking_number:
+        payload["tracking_info"] = {
+            "number": fulfillment.tracking_number,
+            "company": fulfillment.carrier,
+        }
+    return payload
+
+
+def sync_fulfillment(
+    fulfillment: Fulfillment, clients: Clients, state: dict, dry_run: bool, log: Log, now: Clock
+) -> str:
+    fid, order_id = fulfillment.ns_fulfillment_id, fulfillment.shopify_order_id
+    if fid in state["fulfillments"]:
+        return "already_synced"
+
+    payload = fulfillment_payload(fulfillment, clients.shopify)
+    if payload is None:
+        log(f"skip fulfillment {fid} for order {order_id}: already fulfilled in Shopify")
+        if not dry_run:
+            entry = {"shopify_fulfillment_id": "already-fulfilled", "synced_at": iso(now())}
+            record(clients, state, "fulfillments", fid, entry)
+        return "already_fulfilled"
+
+    tracking = f"{fulfillment.carrier or '-'} {fulfillment.tracking_number or '-'}"
+    lines = sum(
+        len(g["fulfillment_order_line_items"]) for g in payload["line_items_by_fulfillment_order"]
+    )
+    action = f"fulfillment {fid} -> shopify order {order_id} lines={lines} tracking={tracking}"
+    if dry_run:
+        log(f"DRY-RUN create {action}")
+        return "created"
+
+    created = clients.shopify.create_fulfillment(payload)
+    entry = {"shopify_fulfillment_id": str(created["id"]), "synced_at": iso(now())}
+    record(clients, state, "fulfillments", fid, entry)
+    log(f"create {action} id={created['id']}")
+    return "created"
+
+
+def sync_fulfillments(
+    clients: Clients, state: dict, dry_run: bool, log: Log = print, now: Clock = utc_now
+) -> Counter:
+    started = now()
+    since = state["cursors"].get("fulfillments_modified_since")
+    counts: Counter = Counter()
+    for fulfillment in clients.netsuite.fulfillments_since(since):
+        try:
+            counts[sync_fulfillment(fulfillment, clients, state, dry_run, log, now)] += 1
+        except (SyncError, *ITEM_ERRORS) as exc:
+            log(f"FAILED fulfillment {fulfillment.ns_fulfillment_id}: {exc}")
+            counts["failed"] += 1
+
+    if not dry_run and not counts["failed"]:
+        # Date-only and a day back: lastmodifieddate is compared in the NetSuite
+        # account's timezone, not UTC. Re-reading a day is cheap; state dedupes.
+        cursor = (started - timedelta(days=1)).date().isoformat()
+        state["cursors"]["fulfillments_modified_since"] = cursor
+        save_state(clients.config.sync_state_path, state)
+    keys = ("created", "already_synced", "already_fulfilled", "failed")
+    log(summary("fulfillments", counts, keys, dry_run))
     return counts

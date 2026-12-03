@@ -171,6 +171,9 @@ class FakeShopify:
             return httpx.Response(200, json={"inventory_levels": levels})
         if method == "POST" and path == "inventory_levels/set.json":
             body = json.loads(request.content)
+            if body["inventory_item_id"] not in self.levels:
+                errors = {"errors": ["Inventory item is not stocked at the location"]}
+                return httpx.Response(422, json=errors)
             self.levels[body["inventory_item_id"]]["available"] = body["available"]
             return httpx.Response(200, json={"inventory_level": body})
         if method == "POST" and path == "fulfillments.json":
