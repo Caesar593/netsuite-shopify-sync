@@ -1,0 +1,11 @@
+{
+  "type": "https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.30",
+  "title": "Too Many Requests",
+  "status": 429,
+  "o:errorDetails": [
+    {
+      "detail": "Concurrent request limit exceeded. Request blocked.",
+      "o:errorCode": "CONCURRENCY_LIMIT_EXCEEDED"
+    }
+  ]
+}
