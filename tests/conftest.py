@@ -9,6 +9,7 @@ import pytest
 
 from netsuite_shopify_sync.config import load_config
 from netsuite_shopify_sync.netsuite import netsuite_client
+from netsuite_shopify_sync.shopify import shopify_client
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -97,6 +98,97 @@ class FakeNetSuite:
         raise AssertionError(f"unexpected SuiteQL: {query}")
 
 
+class FakeShopify:
+    """Serves orders, products, inventory and fulfillment orders from fixtures."""
+
+    base = "https://harbor-goods.myshopify.com/admin/api/2025-10"
+
+    def __init__(self):
+        self.requests: list[httpx.Request] = []
+        self.order_pages = [
+            load("shopify_orders_page1.json")["orders"],
+            load("shopify_orders_page2.json")["orders"],
+        ]
+        self.product_pages = [
+            load("shopify_products_page1.json")["products"],
+            load("shopify_products_page2.json")["products"],
+        ]
+        self.levels = {
+            level["inventory_item_id"]: level
+            for level in load("shopify_inventory_levels.json")["inventory_levels"]
+        }
+        self.fulfillment_orders = {
+            order_id: load(f"shopify_fulfillment_orders_{order_id}.json")["fulfillment_orders"]
+            for order_id in ("5550001", "5550002")
+        }
+        self.fulfillments: list[dict] = []
+        self.queued: list[httpx.Response] = []
+
+    @property
+    def writes(self) -> list[httpx.Request]:
+        return [r for r in self.requests if r.method in ("POST", "PUT")]
+
+    def paged(self, request: httpx.Request, name: str, pages: list[list], **filters):
+        params = dict(request.url.params)
+        if "page_info" in params:
+            # Shopify rejects repeated filters when page_info is present.
+            assert set(params) == {"limit", "page_info"}, params
+            return httpx.Response(200, json={name: pages[1]})
+        for key, value in filters.items():
+            assert params.get(key) == value, (key, params)
+        link = f'<{self.base}/{name}.json?limit=250&page_info=eyJsYXN0X2lkIjo>; rel="next"'
+        return httpx.Response(200, json={name: pages[0]}, headers={"Link": link})
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        assert request.headers["X-Shopify-Access-Token"] == "shpat_test"
+        if self.queued:
+            return self.queued.pop(0)
+        path = request.url.path.removeprefix("/admin/api/2025-10/")
+        method = request.method
+        if method == "GET" and path == "orders.json":
+            return self.paged(
+                request, "orders", self.order_pages, status="any", financial_status="paid"
+            )
+        if method == "GET" and path == "products.json":
+            return self.paged(request, "products", self.product_pages, fields="id,variants")
+        if method == "GET" and (match := re.fullmatch(r"orders/(\d+)\.json", path)):
+            orders = [o for page in self.order_pages for o in page]
+            order = next(o for o in orders if str(o["id"]) == match.group(1))
+            return httpx.Response(200, json={"order": order})
+        if method == "GET" and (
+            match := re.fullmatch(r"orders/(\d+)/fulfillment_orders\.json", path)
+        ):
+            return httpx.Response(
+                200, json={"fulfillment_orders": self.fulfillment_orders[match.group(1)]}
+            )
+        if method == "GET" and path == "inventory_levels.json":
+            assert request.url.params["location_ids"] == "61000001"
+            ids = [int(i) for i in request.url.params["inventory_item_ids"].split(",")]
+            levels = [self.levels[i] for i in ids if i in self.levels]
+            return httpx.Response(200, json={"inventory_levels": levels})
+        if method == "POST" and path == "inventory_levels/set.json":
+            body = json.loads(request.content)
+            self.levels[body["inventory_item_id"]]["available"] = body["available"]
+            return httpx.Response(200, json={"inventory_level": body})
+        if method == "POST" and path == "fulfillments.json":
+            return self.create_fulfillment(json.loads(request.content)["fulfillment"])
+        raise AssertionError(f"unexpected Shopify request {method} {path}")
+
+    def create_fulfillment(self, fulfillment: dict) -> httpx.Response:
+        self.fulfillments.append(fulfillment)
+        all_orders = [fo for fos in self.fulfillment_orders.values() for fo in fos]
+        for group in fulfillment["line_items_by_fulfillment_order"]:
+            fo = next(f for f in all_orders if f["id"] == group["fulfillment_order_id"])
+            for item in group["fulfillment_order_line_items"]:
+                line = next(li for li in fo["line_items"] if li["id"] == item["id"])
+                line["fulfillable_quantity"] -= item["quantity"]
+            if all(li["fulfillable_quantity"] == 0 for li in fo["line_items"]):
+                fo["status"] = "closed"
+        new_id = 4440000 + len(self.fulfillments)
+        return httpx.Response(201, json={"fulfillment": {"id": new_id, "status": "success"}})
+
+
 @pytest.fixture
 def config(tmp_path):
     return load_config({**ENV, "SYNC_STATE_PATH": str(tmp_path / "state.json")})
@@ -111,4 +203,16 @@ def fake_netsuite():
 def ns(config, fake_netsuite):
     return netsuite_client(
         config, transport=httpx.MockTransport(fake_netsuite.handler), sleep=no_sleep
+    )
+
+
+@pytest.fixture
+def fake_shopify():
+    return FakeShopify()
+
+
+@pytest.fixture
+def shop(config, fake_shopify):
+    return shopify_client(
+        config, transport=httpx.MockTransport(fake_shopify.handler), sleep=no_sleep
     )

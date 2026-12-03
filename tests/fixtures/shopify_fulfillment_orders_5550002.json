@@ -1,0 +1,25 @@
+{
+  "fulfillment_orders": [
+    {
+      "id": 6600002,
+      "shop_id": 1000001,
+      "order_id": 5550002,
+      "assigned_location_id": 61000001,
+      "request_status": "unsubmitted",
+      "status": "closed",
+      "supported_actions": [],
+      "line_items": [
+        {
+          "id": 7700003,
+          "shop_id": 1000001,
+          "fulfillment_order_id": 6600002,
+          "line_item_id": 13300003,
+          "inventory_item_id": 4300003,
+          "quantity": 1,
+          "fulfillable_quantity": 0,
+          "variant_id": 4100003
+        }
+      ]
+    }
+  ]
+}

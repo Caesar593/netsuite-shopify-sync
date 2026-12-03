@@ -1,0 +1,32 @@
+{
+  "products": [
+    {
+      "id": 8000003,
+      "variants": [
+        {
+          "id": 4100003,
+          "product_id": 8000003,
+          "title": "Default Title",
+          "sku": "HG-CANDLE-03",
+          "price": "22.00",
+          "inventory_item_id": 4300003,
+          "inventory_management": "shopify"
+        }
+      ]
+    },
+    {
+      "id": 8000004,
+      "variants": [
+        {
+          "id": 4100004,
+          "product_id": 8000004,
+          "title": "$25",
+          "sku": "",
+          "price": "25.00",
+          "inventory_item_id": 4300004,
+          "inventory_management": null
+        }
+      ]
+    }
+  ]
+}

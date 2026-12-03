@@ -1,0 +1,32 @@
+{
+  "products": [
+    {
+      "id": 8000001,
+      "variants": [
+        {
+          "id": 4100001,
+          "product_id": 8000001,
+          "title": "Slate",
+          "sku": "HG-MUG-01",
+          "price": "18.00",
+          "inventory_item_id": 4300001,
+          "inventory_management": "shopify"
+        }
+      ]
+    },
+    {
+      "id": 8000002,
+      "variants": [
+        {
+          "id": 4100002,
+          "product_id": 8000002,
+          "title": "Default Title",
+          "sku": "HG-TOTE-02",
+          "price": "24.00",
+          "inventory_item_id": 4300002,
+          "inventory_management": "shopify"
+        }
+      ]
+    }
+  ]
+}

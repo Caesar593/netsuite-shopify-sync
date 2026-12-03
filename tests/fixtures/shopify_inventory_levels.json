@@ -1,0 +1,25 @@
+{
+  "inventory_levels": [
+    {
+      "inventory_item_id": 4300001,
+      "location_id": 61000001,
+      "available": 40,
+      "updated_at": "2026-11-30T12:00:00-05:00",
+      "admin_graphql_api_id": "gid://shopify/InventoryLevel/61000001?inventory_item_id=4300001"
+    },
+    {
+      "inventory_item_id": 4300002,
+      "location_id": 61000001,
+      "available": 15,
+      "updated_at": "2026-11-30T12:00:00-05:00",
+      "admin_graphql_api_id": "gid://shopify/InventoryLevel/61000001?inventory_item_id=4300002"
+    },
+    {
+      "inventory_item_id": 4300003,
+      "location_id": 61000001,
+      "available": 0,
+      "updated_at": "2026-11-30T12:00:00-05:00",
+      "admin_graphql_api_id": "gid://shopify/InventoryLevel/61000001?inventory_item_id=4300003"
+    }
+  ]
+}

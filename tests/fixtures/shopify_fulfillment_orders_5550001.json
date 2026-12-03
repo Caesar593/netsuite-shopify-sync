@@ -1,0 +1,35 @@
+{
+  "fulfillment_orders": [
+    {
+      "id": 6600001,
+      "shop_id": 1000001,
+      "order_id": 5550001,
+      "assigned_location_id": 61000001,
+      "request_status": "unsubmitted",
+      "status": "open",
+      "supported_actions": ["create_fulfillment", "hold", "move"],
+      "line_items": [
+        {
+          "id": 7700001,
+          "shop_id": 1000001,
+          "fulfillment_order_id": 6600001,
+          "line_item_id": 13300001,
+          "inventory_item_id": 4300001,
+          "quantity": 2,
+          "fulfillable_quantity": 2,
+          "variant_id": 4100001
+        },
+        {
+          "id": 7700002,
+          "shop_id": 1000001,
+          "fulfillment_order_id": 6600001,
+          "line_item_id": 13300002,
+          "inventory_item_id": 4300002,
+          "quantity": 1,
+          "fulfillable_quantity": 1,
+          "variant_id": 4100002
+        }
+      ]
+    }
+  ]
+}
