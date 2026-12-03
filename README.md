@@ -96,6 +96,12 @@ integrations share the account. Every retry to NetSuite is signed again with a f
 timestamp. Other 4xx responses are not retried; the error includes the status and the start
 of the response body.
 
+Retrying a POST that timed out can mean sending it twice. For sales orders the second attempt
+is rejected by NetSuite's unique external id and the next run finds the order and records it.
+For fulfillments the second attempt is rejected because the lines are no longer open, and the
+next run records it as already fulfilled. Either way it shows up as one `FAILED` line, not a
+duplicate.
+
 ## Setup
 
 ### NetSuite
@@ -240,10 +246,11 @@ with a handful of real orders, before pointing it at production. Specifically ch
 - **Inventory query**: sums `quantityavailable` from `inventoryBalance`, which depends on
   Multi-Location Inventory. Without MLI the right source may be the item record itself.
 - **Fulfillment query**: `transaction.type = 'ItemShip'`, `status = 'C'` (shipped), the link
-  to the sales order through `transactionline.createdfrom`, `mainline = 'F'`, `ABS(quantity)`
-  and `BUILTIN.DF(shipmethod)` for the carrier.
+  to the sales order through `transactionline.createdfrom`, `mainline = 'F'`, `iscogs = 'F'`,
+  `ABS(quantity)`, excluding the shipping item, and `BUILTIN.DF(shipmethod)` for the carrier.
 - **Tracking numbers**: read from `trackingnumbermap` joined to `trackingnumber`. Only the first
-  tracking number is sent to Shopify.
+  tracking number is sent to Shopify, and a number added to the fulfillment after it was
+  synced is not sent at all.
 - **Role permissions**: the list above is the minimum I expect; SuiteQL in particular can fail
   with a permissions error that names a record you did not think it touched.
 - **Shopify token**: the tool expects a long-lived Admin API access token. If your app setup

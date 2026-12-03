@@ -43,7 +43,6 @@ def request_with_retry(
     url: str,
     *,
     sleep: Callable[[float], None] = time.sleep,
-    max_attempts: int = MAX_ATTEMPTS,
     **kwargs,
 ) -> httpx.Response:
     """Send a request, retrying throttling, gateway errors and network failures.
@@ -51,8 +50,10 @@ def request_with_retry(
     Each attempt goes through client.request again, so any httpx.Auth on the
     client (the NetSuite OAuth signer) produces a fresh nonce and timestamp.
     """
-    for attempt in range(1, max_attempts + 1):
-        last = attempt == max_attempts
+    attempt = 0
+    while True:
+        attempt += 1
+        last = attempt == MAX_ATTEMPTS
         try:
             response = client.request(method, url, **kwargs)
         except httpx.TransportError:
@@ -68,5 +69,3 @@ def request_with_retry(
 
         wait = retry_after_seconds(response)
         sleep(backoff_delay(attempt) if wait is None else wait)
-
-    raise AssertionError("unreachable")

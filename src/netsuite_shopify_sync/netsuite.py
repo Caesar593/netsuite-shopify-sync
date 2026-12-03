@@ -169,7 +169,7 @@ class NetSuiteClient:
         )
         return {row["sku"]: int(float(row.get("available") or 0)) for row in rows}
 
-    def fulfillments_since(self, since: str | None) -> list[Fulfillment]:
+    def fulfillments_since(self, since: str | None, shipping_item_id: str) -> list[Fulfillment]:
         """Shipped item fulfillments for sales orders this tool created.
 
         since is a YYYY-MM-DD date compared against lastmodifieddate.
@@ -180,7 +180,8 @@ class NetSuiteClient:
             else ""
         )
         # Status 'C' is Shipped for ItemShip. Fulfillment lines point back at the
-        # sales order through transactionline.createdfrom.
+        # sales order through transactionline.createdfrom. COGS lines are excluded,
+        # and so is the shipping item in case it is set to "can be fulfilled".
         line_rows = self.suiteql(
             "SELECT f.id AS fulfillment_id, so.externalid AS so_external_id, "
             "BUILTIN.DF(f.shipmethod) AS ship_method, item.itemid AS sku, "
@@ -189,7 +190,9 @@ class NetSuiteClient:
             "JOIN transactionline tl ON tl.transaction = f.id "
             "JOIN transaction so ON so.id = tl.createdfrom "
             "JOIN item ON item.id = tl.item "
-            "WHERE f.type = 'ItemShip' AND f.status = 'C' AND tl.mainline = 'F' "
+            "WHERE f.type = 'ItemShip' AND f.status = 'C' "
+            "AND tl.mainline = 'F' AND tl.iscogs = 'F' "
+            f"AND tl.item <> {int(shipping_item_id)} "
             "AND so.externalid LIKE 'shopify-order-%' "
             f"{date_filter}"
             "ORDER BY f.id"
@@ -210,12 +213,15 @@ class NetSuiteClient:
 
         # Tracking numbers live in their own table, linked to the transaction
         # through trackingnumbermap, not on the fulfillment record itself.
-        ids = ", ".join(str(int(fid)) for fid in by_id)
-        tracking_rows = self.suiteql(
-            "SELECT m.transaction AS fulfillment_id, t.trackingnumber AS tracking_number "
-            "FROM trackingnumbermap m JOIN trackingnumber t ON t.id = m.trackingnumber "
-            f"WHERE m.transaction IN ({ids}) ORDER BY t.id"
-        )
+        # Chunked because IN lists are capped at 1000 entries.
+        fids = [str(int(fid)) for fid in by_id]
+        tracking_rows = []
+        for start in range(0, len(fids), 500):
+            tracking_rows += self.suiteql(
+                "SELECT m.transaction AS fulfillment_id, t.trackingnumber AS tracking_number "
+                "FROM trackingnumbermap m JOIN trackingnumber t ON t.id = m.trackingnumber "
+                f"WHERE m.transaction IN ({', '.join(fids[start : start + 500])}) ORDER BY t.id"
+            )
         for row in tracking_rows:
             fulfillment = by_id.get(str(row["fulfillment_id"]))
             if fulfillment and fulfillment.tracking_number is None:

@@ -299,11 +299,20 @@ def fulfillment_payload(fulfillment: Fulfillment, shopify: ShopifyClient) -> dic
         if line.get("sku"):
             line_ids_by_sku.setdefault(line["sku"], set()).add(line["id"])
 
-    open_lines = [
-        (fo["id"], line)
+    open_orders = [
+        fo
         for fo in shopify.fulfillment_orders(fulfillment.shopify_order_id)
         if fo["status"] in ("open", "in_progress")
-        and fo["assigned_location_id"] == shopify.location_id
+    ]
+    elsewhere = {
+        fo["assigned_location_id"]
+        for fo in open_orders
+        if fo["assigned_location_id"] != shopify.location_id
+    }
+    open_lines = [
+        (fo["id"], line)
+        for fo in open_orders
+        if fo["assigned_location_id"] == shopify.location_id
         for line in fo["line_items"]
     ]
     left = {line["id"]: line["fulfillable_quantity"] for _, line in open_lines}
@@ -320,6 +329,12 @@ def fulfillment_payload(fulfillment: Fulfillment, shopify: ShopifyClient) -> dic
             left[line["id"]] -= take
             quantity -= take
 
+    if not groups and elsewhere:
+        # Marking this done would silently drop the shipment; make someone look.
+        raise SyncError(
+            f"open fulfillment orders are assigned to location(s) {sorted(elsewhere)}, "
+            f"not {shopify.location_id}"
+        )
     if not groups:
         return None
     payload = {
@@ -374,7 +389,8 @@ def sync_fulfillments(
     started = now()
     since = state["cursors"].get("fulfillments_modified_since")
     counts: Counter = Counter()
-    for fulfillment in clients.netsuite.fulfillments_since(since):
+    shipping_item = clients.config.netsuite_shipping_item_id
+    for fulfillment in clients.netsuite.fulfillments_since(since, shipping_item):
         try:
             counts[sync_fulfillment(fulfillment, clients, state, dry_run, log, now)] += 1
         except (SyncError, *ITEM_ERRORS) as exc:

@@ -99,8 +99,10 @@ def test_salesorder_exists_treats_404_as_absent(ns, fake_netsuite):
     assert ns.salesorder_exists("shopify-order-1") is True
 
 
-def test_fulfillments_grouped_with_tracking_and_carrier(ns):
-    first, second = ns.fulfillments_since("2026-11-30")
+def test_fulfillments_grouped_with_tracking_and_carrier(ns, fake_netsuite):
+    first, second = ns.fulfillments_since("2026-11-30", "900")
+    query = json.loads(fake_netsuite.requests[0].content)["q"]
+    assert "tl.item <> 900" in query
     assert first.ns_fulfillment_id == "8801"
     assert first.shopify_order_id == "5550001"
     assert first.tracking_number == "1Z999AA10123456784"

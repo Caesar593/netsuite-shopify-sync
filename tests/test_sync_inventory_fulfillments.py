@@ -82,3 +82,13 @@ def test_fulfillment_with_sku_not_on_order_fails_alone(clients, fake_shopify):
     assert "FAILED fulfillment 8801: SKU HG-TOTE-02 is not on Shopify order 5550001" in lines
     assert counts["already_fulfilled"] == 1
     assert load_state(clients.config.sync_state_path)["cursors"] == {}
+
+
+def test_open_fulfillment_order_at_another_location_fails_instead_of_skipping(
+    clients, fake_shopify
+):
+    fake_shopify.fulfillment_orders["5550001"][0]["assigned_location_id"] = 61000099
+    counts, lines = run_fulfillments(clients)
+    assert counts["failed"] == 1
+    assert any("assigned to location(s) [61000099]" in line for line in lines)
+    assert "8801" not in load_state(clients.config.sync_state_path)["fulfillments"]
